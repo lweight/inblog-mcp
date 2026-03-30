@@ -1,0 +1,149 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`도구 스키마 스냅샷 > inblog_assign_tags inputSchema 1`] = `
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "post_id": {
+      "description": "The post ID to assign tags to.",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_-]+$",
+      "type": "string",
+    },
+    "tag_ids": {
+      "description": "Array of tag IDs to assign to the post. Replaces existing tag assignments.",
+      "items": {
+        "minLength": 1,
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "type": "string",
+      },
+      "minItems": 1,
+      "type": "array",
+    },
+  },
+  "required": [
+    "post_id",
+    "tag_ids",
+  ],
+  "type": "object",
+}
+`;
+
+exports[`도구 스키마 스냅샷 > inblog_create_post inputSchema 1`] = `
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "content_html": {
+      "description": "Post body as HTML (TipTap editor format). Optional.",
+      "type": "string",
+    },
+    "faq_json_ld_script": {
+      "description": "JSON-LD string for FAQPage schema. Automatically wrapped in a <script type='application/ld+json'> injection and stored in head_end_script. Pass the raw JSON object string.",
+      "type": "string",
+    },
+    "head_start_script": {
+      "description": "JavaScript injected at <head> start. Use for hreflang alternate links (e.g., hreflang injection script).",
+      "type": "string",
+    },
+    "image": {
+      "description": "Featured image URL. inblog auto-uploads to R2 storage.",
+      "format": "uri",
+      "type": "string",
+    },
+    "json_ld_script": {
+      "description": "JSON-LD string for BlogPosting schema. Injected as <script type='application/ld+json'>. Pass the raw JSON object string, not a script tag.",
+      "type": "string",
+    },
+    "meta_description": {
+      "description": "SEO meta description. Recommended 150-160 chars.",
+      "type": "string",
+    },
+    "meta_title": {
+      "description": "SEO meta title. Falls back to title if omitted.",
+      "type": "string",
+    },
+    "slug": {
+      "description": "URL slug for the post (e.g., 'my-first-post'). Required. Must be unique.",
+      "minLength": 1,
+      "type": "string",
+    },
+    "title": {
+      "description": "Post title. Required.",
+      "minLength": 1,
+      "type": "string",
+    },
+  },
+  "required": [
+    "title",
+    "slug",
+  ],
+  "type": "object",
+}
+`;
+
+exports[`도구 스키마 스냅샷 > inblog_get_blog inputSchema 1`] = `
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "response_format": {
+      "description": "Output format. 'markdown' (default) for human-readable, 'json' for structured data.",
+      "enum": [
+        "markdown",
+        "json",
+      ],
+      "type": "string",
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`도구 스키마 스냅샷 > inblog_list_posts inputSchema 1`] = `
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "properties": {
+    "filter_published": {
+      "description": "Filter by published status. true = published only, false = drafts only, omit = all.",
+      "type": "boolean",
+    },
+    "limit": {
+      "description": "Items per page (1-100). Default: 20.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer",
+    },
+    "page": {
+      "description": "Page number (1-based). Default: 1.",
+      "minimum": 1,
+      "type": "integer",
+    },
+    "response_format": {
+      "description": "Output format. 'markdown' (default) for human-readable, 'json' for structured data.",
+      "enum": [
+        "markdown",
+        "json",
+      ],
+      "type": "string",
+    },
+    "sort": {
+      "description": "Sort field. Prefix with - for descending. Default: -created_at.",
+      "enum": [
+        "created_at",
+        "-created_at",
+        "updated_at",
+        "-updated_at",
+        "published_at",
+        "-published_at",
+        "title",
+        "-title",
+      ],
+      "type": "string",
+    },
+  },
+  "type": "object",
+}
+`;
