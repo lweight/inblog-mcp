@@ -25,6 +25,9 @@ src/
     └── tags.ts           ← list, create, assign, delete
 ```
 
+## 요구사항
+- Node.js >= 18
+
 ## 개발
 
 ```bash
@@ -35,6 +38,21 @@ npm run dev          # watch 모드
 
 ## 환경변수
 - `INBLOG_API_KEY` (필수) — inblog 대시보드 > Settings > API Keys
+
+## API 특성
+- **인증**: Bearer token (`Authorization: Bearer <key>`)
+- **응답 형식**: JSON:API spec (`data.attributes` 구조)
+- **출력 포맷**: 도구마다 `output_format` 파라미터 지원 (`markdown` | `json`)
+- **응답 truncation**: 25,000자 초과 시 자동 잘림 + 안내 메시지
+- **타임아웃**: 30초
+- **입력 검증**: Zod strict mode (미정의 필드 거부)
+- **Tool annotations**: `readOnlyHint`, `destructiveHint`, `idempotentHint` 명시
+
+## 도구 추가 패턴
+1. `src/schemas/` — Zod 입력 스키마 정의
+2. `src/services/inblog-client.ts` — API 호출 메서드 추가
+3. `src/tools/` — 도구 핸들러 작성 (register 함수에 추가)
+4. `src/index.ts` — 새 모듈이면 `registerXxxTools(server)` 등록
 
 ## 테스트
 - MCP Inspector 또는 Claude Code에서 직접 사용하여 검증
