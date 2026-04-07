@@ -47,6 +47,7 @@ function formatPostMarkdown(post: Record<string, unknown>): string {
     lines.push(`- **Image**: ${imageUrl}`);
   }
   if (post.head_start_script) lines.push(`- **Head start script**: (set)`);
+  if (post.json_ld_script) lines.push(`- **JSON-LD script**: (set)`);
   lines.push(`- **Created**: ${post.created_at ?? "—"}`);
   lines.push(`- **Updated**: ${post.updated_at ?? "—"}`);
   return lines.join("\n");
@@ -236,6 +237,7 @@ export function registerPostTools(server: McpServer): void {
         "  meta_description (string, optional): SEO meta description. Recommended 150-160 chars.",
         "  image (string URL, optional): Featured image URL. inblog auto-uploads to R2 storage.",
         "  head_start_script (string, optional): JavaScript snippet injected into <head> at page start.",
+        "  json_ld_script (string, optional): JSON-LD structured data script injected into the page.",
         "",
         "Returns: Created post with id, title, slug, and status.",
         "",
@@ -265,6 +267,7 @@ export function registerPostTools(server: McpServer): void {
         if (args.meta_description !== undefined) attributes.meta_description = args.meta_description;
         if (args.image !== undefined) attributes.image = args.image;
         if (args.head_start_script !== undefined) attributes.head_start_script = args.head_start_script;
+        if (args.json_ld_script !== undefined) attributes.json_ld_script = args.json_ld_script;
 
         const response = await makeApiRequest<JsonApiSingleResponse<Post>>({
           method: "POST",
@@ -313,6 +316,7 @@ export function registerPostTools(server: McpServer): void {
         "  meta_description (string, optional): New SEO meta description",
         "  image (string URL, optional): New featured image URL",
         "  head_start_script (string, optional): New JavaScript snippet injected into <head> at page start",
+        "  json_ld_script (string, optional): New JSON-LD structured data script injected into the page",
         "  published (bool, optional): Set published status (true=publish, false=unpublish)",
         "",
         "Returns: Updated post with id, title, slug, and changed fields.",
@@ -342,6 +346,7 @@ export function registerPostTools(server: McpServer): void {
         if (args.meta_description !== undefined) attributes.meta_description = args.meta_description;
         if (args.image !== undefined) attributes.image = args.image;
         if (args.head_start_script !== undefined) attributes.head_start_script = args.head_start_script;
+        if (args.json_ld_script !== undefined) attributes.json_ld_script = args.json_ld_script;
         if (args.published !== undefined) attributes.published = args.published;
 
         if (Object.keys(attributes).length === 0) {
