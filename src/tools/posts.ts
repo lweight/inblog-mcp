@@ -46,6 +46,7 @@ function formatPostMarkdown(post: Record<string, unknown>): string {
       : String(post.image);
     lines.push(`- **Image**: ${imageUrl}`);
   }
+  if (post.head_start_script) lines.push(`- **Head start script**: (set)`);
   lines.push(`- **Created**: ${post.created_at ?? "—"}`);
   lines.push(`- **Updated**: ${post.updated_at ?? "—"}`);
   return lines.join("\n");
@@ -234,6 +235,7 @@ export function registerPostTools(server: McpServer): void {
         "  meta_title (string, optional): SEO meta title. Falls back to title.",
         "  meta_description (string, optional): SEO meta description. Recommended 150-160 chars.",
         "  image (string URL, optional): Featured image URL. inblog auto-uploads to R2 storage.",
+        "  head_start_script (string, optional): JavaScript snippet injected into <head> at page start.",
         "",
         "Returns: Created post with id, title, slug, and status.",
         "",
@@ -262,6 +264,7 @@ export function registerPostTools(server: McpServer): void {
         if (args.meta_title !== undefined) attributes.meta_title = args.meta_title;
         if (args.meta_description !== undefined) attributes.meta_description = args.meta_description;
         if (args.image !== undefined) attributes.image = args.image;
+        if (args.head_start_script !== undefined) attributes.head_start_script = args.head_start_script;
 
         const response = await makeApiRequest<JsonApiSingleResponse<Post>>({
           method: "POST",
@@ -309,6 +312,7 @@ export function registerPostTools(server: McpServer): void {
         "  meta_title (string, optional): New SEO meta title",
         "  meta_description (string, optional): New SEO meta description",
         "  image (string URL, optional): New featured image URL",
+        "  head_start_script (string, optional): New JavaScript snippet injected into <head> at page start",
         "  published (bool, optional): Set published status (true=publish, false=unpublish)",
         "",
         "Returns: Updated post with id, title, slug, and changed fields.",
@@ -337,6 +341,7 @@ export function registerPostTools(server: McpServer): void {
         if (args.meta_title !== undefined) attributes.meta_title = args.meta_title;
         if (args.meta_description !== undefined) attributes.meta_description = args.meta_description;
         if (args.image !== undefined) attributes.image = args.image;
+        if (args.head_start_script !== undefined) attributes.head_start_script = args.head_start_script;
         if (args.published !== undefined) attributes.published = args.published;
 
         if (Object.keys(attributes).length === 0) {
