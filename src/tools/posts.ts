@@ -30,6 +30,34 @@ import type {
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
+/**
+ * Wrap a raw JSON-LD string in a JS snippet that injects a
+ * <script type="application/ld+json"> tag into document.head.
+ * Used to store FAQPage schema in head_end_script.
+ */
+function faqJsonLdToScript(jsonLd: string): string {
+  // JSON only uses double quotes, so single-quote escaping is safe.
+  // Only backslashes need escaping for a JS single-quoted string literal.
+  const escaped = jsonLd.replace(/\\/g, "\\\\");
+  return `(function(){var s=document.createElement('script');s.type='application/ld+json';s.textContent='${escaped}';document.head.appendChild(s)})();`;
+}
+
+/**
+ * Build the custom_scripts payload from script-related args.
+ * Returns undefined if no script fields are provided.
+ */
+function buildCustomScripts(args: {
+  head_start_script?: string;
+  json_ld_script?: string;
+  faq_json_ld_script?: string;
+}): Record<string, string> | undefined {
+  const scripts: Record<string, string> = {};
+  if (args.head_start_script !== undefined) scripts.head_start_script = args.head_start_script;
+  if (args.json_ld_script !== undefined) scripts.json_ld_script = args.json_ld_script;
+  if (args.faq_json_ld_script !== undefined) scripts.head_end_script = faqJsonLdToScript(args.faq_json_ld_script);
+  return Object.keys(scripts).length > 0 ? scripts : undefined;
+}
+
 function formatPostMarkdown(post: Record<string, unknown>): string {
   const lines: string[] = [];
   lines.push(`## ${post.title ?? "(no title)"}`);
@@ -46,8 +74,10 @@ function formatPostMarkdown(post: Record<string, unknown>): string {
       : String(post.image);
     lines.push(`- **Image**: ${imageUrl}`);
   }
-  if (post.head_start_script) lines.push(`- **Head start script**: (set)`);
-  if (post.json_ld_script) lines.push(`- **JSON-LD script**: (set)`);
+  const scripts = post.custom_scripts as Record<string, unknown> | null | undefined;
+  if (scripts?.head_start_script) lines.push(`- **head_start_script**: (set)`);
+  if (scripts?.json_ld_script) lines.push(`- **json_ld_script (BlogPosting)**: (set)`);
+  if (scripts?.head_end_script) lines.push(`- **head_end_script (FAQPage)**: (set)`);
   lines.push(`- **Created**: ${post.created_at ?? "—"}`);
   lines.push(`- **Updated**: ${post.updated_at ?? "—"}`);
   return lines.join("\n");
@@ -236,8 +266,9 @@ export function registerPostTools(server: McpServer): void {
         "  meta_title (string, optional): SEO meta title. Falls back to title.",
         "  meta_description (string, optional): SEO meta description. Recommended 150-160 chars.",
         "  image (string URL, optional): Featured image URL. inblog auto-uploads to R2 storage.",
-        "  head_start_script (string, optional): JavaScript snippet injected into <head> at page start.",
-        "  json_ld_script (string, optional): JSON-LD structured data script injected into the page.",
+        "  head_start_script (string, optional): JavaScript injected at <head> start (e.g., hreflang script).",
+        "  json_ld_script (string, optional): Raw JSON-LD for BlogPosting schema (not a script tag).",
+        "  faq_json_ld_script (string, optional): Raw JSON-LD for FAQPage schema. Auto-wrapped in <script> injection.",
         "",
         "Returns: Created post with id, title, slug, and status.",
         "",
@@ -266,8 +297,8 @@ export function registerPostTools(server: McpServer): void {
         if (args.meta_title !== undefined) attributes.meta_title = args.meta_title;
         if (args.meta_description !== undefined) attributes.meta_description = args.meta_description;
         if (args.image !== undefined) attributes.image = args.image;
-        if (args.head_start_script !== undefined) attributes.head_start_script = args.head_start_script;
-        if (args.json_ld_script !== undefined) attributes.json_ld_script = args.json_ld_script;
+        const customScripts = buildCustomScripts(args);
+        if (customScripts) attributes.custom_scripts = customScripts;
 
         const response = await makeApiRequest<JsonApiSingleResponse<Post>>({
           method: "POST",
@@ -315,8 +346,9 @@ export function registerPostTools(server: McpServer): void {
         "  meta_title (string, optional): New SEO meta title",
         "  meta_description (string, optional): New SEO meta description",
         "  image (string URL, optional): New featured image URL",
-        "  head_start_script (string, optional): New JavaScript snippet injected into <head> at page start",
-        "  json_ld_script (string, optional): New JSON-LD structured data script injected into the page",
+        "  head_start_script (string, optional): New JavaScript injected at <head> start (e.g., hreflang script)",
+        "  json_ld_script (string, optional): New raw JSON-LD for BlogPosting schema (not a script tag)",
+        "  faq_json_ld_script (string, optional): New raw JSON-LD for FAQPage schema. Auto-wrapped in <script> injection.",
         "  published (bool, optional): Set published status (true=publish, false=unpublish)",
         "",
         "Returns: Updated post with id, title, slug, and changed fields.",
@@ -345,9 +377,9 @@ export function registerPostTools(server: McpServer): void {
         if (args.meta_title !== undefined) attributes.meta_title = args.meta_title;
         if (args.meta_description !== undefined) attributes.meta_description = args.meta_description;
         if (args.image !== undefined) attributes.image = args.image;
-        if (args.head_start_script !== undefined) attributes.head_start_script = args.head_start_script;
-        if (args.json_ld_script !== undefined) attributes.json_ld_script = args.json_ld_script;
         if (args.published !== undefined) attributes.published = args.published;
+        const customScripts = buildCustomScripts(args);
+        if (customScripts) attributes.custom_scripts = customScripts;
 
         if (Object.keys(attributes).length === 0) {
           return buildToolResult("No fields to update. Provide at least one field to change.", true);

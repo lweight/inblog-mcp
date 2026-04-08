@@ -1,6 +1,6 @@
 {
   "name": "@lweight/inblog-mcp",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "MCP server for the inblog.ai blogging platform API",
   "license": "MIT",
   "author": "Lightweight Inc. <dev@lightweight.kr>",
