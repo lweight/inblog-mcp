@@ -85,11 +85,15 @@ export const CreatePostSchema = z
     head_start_script: z
       .string()
       .optional()
-      .describe("JavaScript snippet injected into the <head> at page start (e.g., analytics, tracking pixels)."),
+      .describe("JavaScript injected at <head> start. Use for hreflang alternate links (e.g., hreflang injection script)."),
     json_ld_script: z
       .string()
       .optional()
-      .describe("JSON-LD structured data script injected into the page (e.g., Article, BreadcrumbList schema)."),
+      .describe("JSON-LD string for BlogPosting schema. Injected as <script type='application/ld+json'>. Pass the raw JSON object string, not a script tag."),
+    faq_json_ld_script: z
+      .string()
+      .optional()
+      .describe("JSON-LD string for FAQPage schema. Automatically wrapped in a <script type='application/ld+json'> injection and stored in head_end_script. Pass the raw JSON object string."),
   })
   .strict();
 
@@ -132,11 +136,15 @@ export const UpdatePostSchema = z
     head_start_script: z
       .string()
       .optional()
-      .describe("New JavaScript snippet injected into the <head> at page start."),
+      .describe("New JavaScript injected at <head> start. Use for hreflang alternate links."),
     json_ld_script: z
       .string()
       .optional()
-      .describe("New JSON-LD structured data script injected into the page."),
+      .describe("New JSON-LD string for BlogPosting schema. Pass the raw JSON object string, not a script tag."),
+    faq_json_ld_script: z
+      .string()
+      .optional()
+      .describe("New JSON-LD string for FAQPage schema. Automatically wrapped in a <script type='application/ld+json'> injection and stored in head_end_script. Pass the raw JSON object string."),
     published: z
       .boolean()
       .optional()

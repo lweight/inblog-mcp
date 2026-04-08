@@ -5,6 +5,14 @@
 
 // ── Post ──────────────────────────────────────────────────────────────
 
+export interface CustomScripts {
+  head_start_script?: string | null;
+  head_end_script?: string | null;
+  body_start_script?: string | null;
+  body_end_script?: string | null;
+  json_ld_script?: string | null;
+}
+
 export interface PostAttributes {
   title: string;
   slug: string;
@@ -12,8 +20,7 @@ export interface PostAttributes {
   meta_title?: string | null;
   meta_description?: string | null;
   image?: string | null;
-  head_start_script?: string | null;
-  json_ld_script?: string | null;
+  custom_scripts?: CustomScripts | null;
   published?: boolean;
   published_at?: string | null;
   created_at?: string;
