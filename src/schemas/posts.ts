@@ -82,6 +82,14 @@ export const CreatePostSchema = z
       .url()
       .optional()
       .describe("Featured image URL. inblog auto-uploads to R2 storage."),
+    head_start_script: z
+      .string()
+      .optional()
+      .describe("JavaScript snippet injected into the <head> at page start (e.g., analytics, tracking pixels)."),
+    json_ld_script: z
+      .string()
+      .optional()
+      .describe("JSON-LD structured data script injected into the page (e.g., Article, BreadcrumbList schema)."),
   })
   .strict();
 
@@ -121,6 +129,14 @@ export const UpdatePostSchema = z
       .url()
       .optional()
       .describe("New featured image URL."),
+    head_start_script: z
+      .string()
+      .optional()
+      .describe("New JavaScript snippet injected into the <head> at page start."),
+    json_ld_script: z
+      .string()
+      .optional()
+      .describe("New JSON-LD structured data script injected into the page."),
     published: z
       .boolean()
       .optional()
