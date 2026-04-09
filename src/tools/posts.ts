@@ -34,12 +34,17 @@ import type {
  * Wrap a raw JSON-LD string in a JS snippet that injects a
  * <script type="application/ld+json"> tag into document.head.
  * Used to store FAQPage schema in head_end_script.
+ *
+ * Safe against arbitrary user input:
+ * - JSON.stringify produces a valid JS string literal, correctly escaping
+ *   quotes, backslashes, newlines, and control characters.
+ * - `</` is additionally escaped to `<\/` so the outer <script> tag in the
+ *   rendered HTML is not closed prematurely by any `</script>` sequence
+ *   embedded in the JSON-LD (e.g., inside a description field).
  */
 function faqJsonLdToScript(jsonLd: string): string {
-  // JSON only uses double quotes, so single-quote escaping is safe.
-  // Only backslashes need escaping for a JS single-quoted string literal.
-  const escaped = jsonLd.replace(/\\/g, "\\\\");
-  return `(function(){var s=document.createElement('script');s.type='application/ld+json';s.textContent='${escaped}';document.head.appendChild(s)})();`;
+  const jsLiteral = JSON.stringify(jsonLd).replace(/<\//g, "<\\/");
+  return `(function(){var s=document.createElement('script');s.type='application/ld+json';s.textContent=${jsLiteral};document.head.appendChild(s)})();`;
 }
 
 /**

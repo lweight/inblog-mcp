@@ -43,6 +43,23 @@ function makePostResource(id: string, attrs: Record<string, unknown> = {}) {
   };
 }
 
+/**
+ * Extract the original JSON-LD string from a faqJsonLdToScript wrapper output.
+ * Finds the JS string literal between `s.textContent=` and `;document.head.appendChild`,
+ * then JSON.parse it (valid because the helper uses JSON.stringify).
+ */
+function extractInjectedJsonLd(wrapped: string): string {
+  const startMarker = "s.textContent=";
+  const endMarker = ";document.head.appendChild";
+  const start = wrapped.indexOf(startMarker);
+  const end = wrapped.indexOf(endMarker, start + startMarker.length);
+  if (start === -1 || end === -1) {
+    throw new Error("Could not locate textContent literal in wrapper: " + wrapped);
+  }
+  const literal = wrapped.slice(start + startMarker.length, end);
+  return JSON.parse(literal);
+}
+
 describe("Post 도구 핸들러", () => {
   let handlers: Map<string, ToolHandler>;
 
@@ -571,18 +588,19 @@ describe("Post 도구 핸들러", () => {
       expect(attrs.custom_scripts).not.toHaveProperty("faq_json_ld_script");
 
       const wrapped = attrs.custom_scripts.head_end_script as string;
+      // 구조적 형태 (이스케이프 내부 포맷에는 의존하지 않음)
       expect(wrapped).toContain("document.createElement('script')");
       expect(wrapped).toContain("application/ld+json");
       expect(wrapped).toContain("document.head.appendChild(s)");
-      // 원본 JSON이 이스케이프 없이 그대로 임베드됨 (백슬래시 없는 경우)
-      expect(wrapped).toContain(raw);
+      // round-trip: 래퍼를 파싱해 나온 값이 원본 문자열과 정확히 일치
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
     });
 
-    it("faq_json_ld_script 내 백슬래시는 JS 문자열 리터럴용으로 이스케이프", async () => {
+    it("faq_json_ld_script round-trip — 백슬래시 포함", async () => {
       mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
 
-      // 원본에 백슬래시 1개 포함 — JS single-quoted string 리터럴 안에서는 \\ 로 이스케이프돼야 함
-      const raw = '{"regex":"a\\\\b"}'; // 실제 문자열: {"regex":"a\\b"}
+      // 원본에 백슬래시 1개 포함: {"regex":"a\b"} (5-byte 값 a, \, b)
+      const raw = '{"regex":"a\\b"}';
       await handlers.get("inblog_create_post")!({
         title: "T",
         slug: "s",
@@ -591,19 +609,135 @@ describe("Post 도구 핸들러", () => {
 
       const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
       const wrapped = attrs.custom_scripts.head_end_script as string;
-      // 입력의 \\는 출력의 \\\\가 되어야 함 (2개 → 4개)
-      expect(wrapped).toContain('{"regex":"a\\\\\\\\b"}');
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
     });
 
-    it("3개 스크립트 필드 모두 제공 시 custom_scripts 3키 완성", async () => {
+    it("faq_json_ld_script round-trip — single quote 포함 (구 버전 버그 regression)", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      // JSON 값 안에 single quote — 유효한 JSON이지만 구 버전에서는 깨졌음
+      const raw = '{"author":"O\'Brien","title":"It\'s fine"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
+    });
+
+    it("faq_json_ld_script round-trip — double quote 이스케이프 포함", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      const raw = '{"description":"a \\"quoted\\" word"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
+    });
+
+    it("faq_json_ld_script round-trip — 개행 문자 (\\n literal)", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      // 실제 개행 문자가 들어간 경우 (JSON-LD 텍스트에 raw newline)
+      const raw = '{"description":"line1\nline2"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
+    });
+
+    it("faq_json_ld_script round-trip — 유니코드 / 이모지", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      const raw = '{"title":"안녕하세요 🎉"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
+    });
+
+    it("faq_json_ld_script round-trip — 빈 문자열", async () => {
       mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
 
       await handlers.get("inblog_create_post")!({
         title: "T",
         slug: "s",
+        faq_json_ld_script: "",
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(extractInjectedJsonLd(wrapped)).toBe("");
+    });
+
+    it("faq_json_ld_script HTML safety — </script> 시퀀스 포함 시 outer script 조기 종료 방지", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      // JSON-LD 값 안에 </script> — HTML에 rendering될 때 outer script 태그를 깨뜨리면 안 됨
+      const raw = '{"description":"Use </script> tag"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+
+      // 래퍼 소스 어디에도 literal </script> 가 없어야 함
+      expect(wrapped).not.toContain("</script>");
+      expect(wrapped).not.toContain("</");
+      // 대신 <\/ 형태로 이스케이프됨
+      expect(wrapped).toContain("<\\/script>");
+      // round-trip 의미는 유지 (JS 런타임에서는 여전히 원본 JSON-LD 복원)
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
+    });
+
+    it("faq_json_ld_script HTML safety — 여러 개의 </ 시퀀스 모두 이스케이프", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      const raw = '{"a":"</b></c></script>"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(wrapped).not.toContain("</");
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
+    });
+
+    it("3개 스크립트 필드 모두 제공 시 custom_scripts 3키 완성", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      // head_start와 json_ld는 그대로 저장, faq는 head_end_script로 래핑되어 저장
+      const faqRaw = '{"@type":"FAQPage"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
         head_start_script: "<link>",
         json_ld_script: '{"@type":"BlogPosting"}',
-        faq_json_ld_script: '{"@type":"FAQPage"}',
+        faq_json_ld_script: faqRaw,
       });
 
       const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
@@ -614,7 +748,7 @@ describe("Post 도구 핸들러", () => {
       ]);
       expect(attrs.custom_scripts.head_start_script).toBe("<link>");
       expect(attrs.custom_scripts.json_ld_script).toBe('{"@type":"BlogPosting"}');
-      expect(attrs.custom_scripts.head_end_script).toContain('{"@type":"FAQPage"}');
+      expect(extractInjectedJsonLd(attrs.custom_scripts.head_end_script)).toBe(faqRaw);
     });
 
     it("스크립트 필드와 일반 필드 조합 전송", async () => {
@@ -751,16 +885,32 @@ describe("Post 도구 핸들러", () => {
     it("faq_json_ld_script 업데이트도 head_end_script로 변환 + JS 래퍼", async () => {
       mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
 
+      const raw = '{"@type":"FAQPage"}';
       await handlers.get("inblog_update_post")!({
         post_id: "abc",
-        faq_json_ld_script: '{"@type":"FAQPage"}',
+        faq_json_ld_script: raw,
       });
 
       const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
       expect(attrs.custom_scripts).toHaveProperty("head_end_script");
       expect(attrs.custom_scripts).not.toHaveProperty("faq_json_ld_script");
-      expect(attrs.custom_scripts.head_end_script).toContain('{"@type":"FAQPage"}');
       expect(attrs.custom_scripts.head_end_script).toContain("application/ld+json");
+      expect(extractInjectedJsonLd(attrs.custom_scripts.head_end_script)).toBe(raw);
+    });
+
+    it("faq_json_ld_script 업데이트도 single quote / </script> 안전", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
+
+      const raw = '{"q":"It\'s </script> safe"}';
+      await handlers.get("inblog_update_post")!({
+        post_id: "abc",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(wrapped).not.toContain("</");
+      expect(extractInjectedJsonLd(wrapped)).toBe(raw);
     });
 
     it("스크립트 필드 업데이트 시 Updated fields 목록에 custom_scripts 노출", async () => {
