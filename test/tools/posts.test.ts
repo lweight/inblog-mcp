@@ -377,6 +377,66 @@ describe("Post 도구 핸들러", () => {
         expect.objectContaining({ url: "/posts/xyz-123" })
       );
     });
+
+    it("custom_scripts 있으면 마크다운에 표시 (head_start / json_ld / head_end)", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({
+        data: makePostResource("abc", {
+          custom_scripts: {
+            head_start_script: "<link rel='alternate' />",
+            json_ld_script: '{"@type":"BlogPosting"}',
+            head_end_script: "(wrapped FAQ JSON-LD)",
+          },
+        }),
+      });
+
+      const result = await handlers.get("inblog_get_post")!({ post_id: "abc" });
+      const text = result.content[0].text;
+
+      expect(text).toContain("head_start_script");
+      expect(text).toContain("json_ld_script (BlogPosting)");
+      expect(text).toContain("head_end_script (FAQPage)");
+    });
+
+    it("custom_scripts 없으면 스크립트 관련 줄 미표시", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({
+        data: makePostResource("abc"),
+      });
+
+      const result = await handlers.get("inblog_get_post")!({ post_id: "abc" });
+      const text = result.content[0].text;
+
+      expect(text).not.toContain("head_start_script");
+      expect(text).not.toContain("json_ld_script");
+      expect(text).not.toContain("head_end_script");
+    });
+
+    it("custom_scripts가 빈 객체이면 스크립트 줄 미표시", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({
+        data: makePostResource("abc", { custom_scripts: {} }),
+      });
+
+      const result = await handlers.get("inblog_get_post")!({ post_id: "abc" });
+      const text = result.content[0].text;
+
+      expect(text).not.toContain("head_start_script");
+      expect(text).not.toContain("json_ld_script");
+      expect(text).not.toContain("head_end_script");
+    });
+
+    it("custom_scripts 부분 세팅 — 일부만 표시", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({
+        data: makePostResource("abc", {
+          custom_scripts: { json_ld_script: '{"@type":"BlogPosting"}' },
+        }),
+      });
+
+      const result = await handlers.get("inblog_get_post")!({ post_id: "abc" });
+      const text = result.content[0].text;
+
+      expect(text).toContain("json_ld_script (BlogPosting)");
+      expect(text).not.toContain("head_start_script");
+      expect(text).not.toContain("head_end_script");
+    });
   });
 
   // ── inblog_create_post ───────────────────────────────────────────
@@ -454,6 +514,126 @@ describe("Post 도구 핸들러", () => {
         slug: "s",
       });
       expect(result.isError).toBe(true);
+    });
+
+    // ── custom_scripts 처리 (head_start_script, json_ld_script, faq_json_ld_script) ──
+
+    it("스크립트 필드 미제공 시 attributes.custom_scripts 키 부재", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      await handlers.get("inblog_create_post")!({ title: "T", slug: "s" });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs).not.toHaveProperty("custom_scripts");
+    });
+
+    it("head_start_script → custom_scripts.head_start_script 그대로 전달", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      const raw = "<link rel='alternate' hreflang='en' href='...' />";
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        head_start_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs.custom_scripts).toEqual({ head_start_script: raw });
+    });
+
+    it("json_ld_script → custom_scripts.json_ld_script 그대로 전달", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      const raw = '{"@context":"https://schema.org","@type":"BlogPosting","headline":"Test"}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs.custom_scripts).toEqual({ json_ld_script: raw });
+    });
+
+    it("faq_json_ld_script → JS 래퍼로 감싸서 custom_scripts.head_end_script에 저장 (필드명 변환)", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      const raw = '{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question"}]}';
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      // 핵심: 필드명이 faq_json_ld_script가 아닌 head_end_script로 변환됨
+      expect(attrs.custom_scripts).toHaveProperty("head_end_script");
+      expect(attrs.custom_scripts).not.toHaveProperty("faq_json_ld_script");
+
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      expect(wrapped).toContain("document.createElement('script')");
+      expect(wrapped).toContain("application/ld+json");
+      expect(wrapped).toContain("document.head.appendChild(s)");
+      // 원본 JSON이 이스케이프 없이 그대로 임베드됨 (백슬래시 없는 경우)
+      expect(wrapped).toContain(raw);
+    });
+
+    it("faq_json_ld_script 내 백슬래시는 JS 문자열 리터럴용으로 이스케이프", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      // 원본에 백슬래시 1개 포함 — JS single-quoted string 리터럴 안에서는 \\ 로 이스케이프돼야 함
+      const raw = '{"regex":"a\\\\b"}'; // 실제 문자열: {"regex":"a\\b"}
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        faq_json_ld_script: raw,
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      const wrapped = attrs.custom_scripts.head_end_script as string;
+      // 입력의 \\는 출력의 \\\\가 되어야 함 (2개 → 4개)
+      expect(wrapped).toContain('{"regex":"a\\\\\\\\b"}');
+    });
+
+    it("3개 스크립트 필드 모두 제공 시 custom_scripts 3키 완성", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        head_start_script: "<link>",
+        json_ld_script: '{"@type":"BlogPosting"}',
+        faq_json_ld_script: '{"@type":"FAQPage"}',
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(Object.keys(attrs.custom_scripts).sort()).toEqual([
+        "head_end_script",
+        "head_start_script",
+        "json_ld_script",
+      ]);
+      expect(attrs.custom_scripts.head_start_script).toBe("<link>");
+      expect(attrs.custom_scripts.json_ld_script).toBe('{"@type":"BlogPosting"}');
+      expect(attrs.custom_scripts.head_end_script).toContain('{"@type":"FAQPage"}');
+    });
+
+    it("스크립트 필드와 일반 필드 조합 전송", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("x") });
+
+      await handlers.get("inblog_create_post")!({
+        title: "T",
+        slug: "s",
+        content_html: "<p>body</p>",
+        json_ld_script: '{"@type":"BlogPosting"}',
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs).toEqual({
+        title: "T",
+        slug: "s",
+        content_html: "<p>body</p>",
+        custom_scripts: { json_ld_script: '{"@type":"BlogPosting"}' },
+      });
     });
   });
 
@@ -549,6 +729,81 @@ describe("Post 도구 핸들러", () => {
         title: "X",
       });
       expect(result.isError).toBe(true);
+    });
+
+    // ── custom_scripts 처리 ──
+
+    it("스크립트 필드만 단독 업데이트 가능 (다른 필드 없어도 허용)", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
+
+      const result = await handlers.get("inblog_update_post")!({
+        post_id: "abc",
+        json_ld_script: '{"@type":"BlogPosting"}',
+      });
+
+      expect(result.isError).toBeFalsy();
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs).toEqual({
+        custom_scripts: { json_ld_script: '{"@type":"BlogPosting"}' },
+      });
+    });
+
+    it("faq_json_ld_script 업데이트도 head_end_script로 변환 + JS 래퍼", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
+
+      await handlers.get("inblog_update_post")!({
+        post_id: "abc",
+        faq_json_ld_script: '{"@type":"FAQPage"}',
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs.custom_scripts).toHaveProperty("head_end_script");
+      expect(attrs.custom_scripts).not.toHaveProperty("faq_json_ld_script");
+      expect(attrs.custom_scripts.head_end_script).toContain('{"@type":"FAQPage"}');
+      expect(attrs.custom_scripts.head_end_script).toContain("application/ld+json");
+    });
+
+    it("스크립트 필드 업데이트 시 Updated fields 목록에 custom_scripts 노출", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
+
+      const result = await handlers.get("inblog_update_post")!({
+        post_id: "abc",
+        head_start_script: "<link />",
+      });
+
+      expect(result.content[0].text).toContain("custom_scripts");
+    });
+
+    it("일반 필드 + 스크립트 필드 조합 업데이트", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
+
+      await handlers.get("inblog_update_post")!({
+        post_id: "abc",
+        title: "New Title",
+        head_start_script: "<link />",
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs).toEqual({
+        title: "New Title",
+        custom_scripts: { head_start_script: "<link />" },
+      });
+    });
+
+    it("스크립트 필드 undefined 개별 처리 — 제공된 것만 custom_scripts에 포함", async () => {
+      mockMakeApiRequest.mockResolvedValueOnce({ data: makePostResource("abc") });
+
+      await handlers.get("inblog_update_post")!({
+        post_id: "abc",
+        head_start_script: "<a>",
+        faq_json_ld_script: '{"@type":"FAQPage"}',
+        // json_ld_script 제외
+      });
+
+      const attrs = (mockMakeApiRequest.mock.calls[0][0] as any).data.data.attributes;
+      expect(attrs.custom_scripts).toHaveProperty("head_start_script");
+      expect(attrs.custom_scripts).toHaveProperty("head_end_script");
+      expect(attrs.custom_scripts).not.toHaveProperty("json_ld_script");
     });
   });
 

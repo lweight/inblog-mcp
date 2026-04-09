@@ -105,7 +105,7 @@ describe("CreatePostSchema", () => {
     expect(result.slug).toBe("hello");
   });
 
-  it("전체 필드 유효", () => {
+  it("전체 필드 유효 (스크립트 필드 포함)", () => {
     const input = {
       title: "AI Guide",
       slug: "ai-guide",
@@ -113,6 +113,9 @@ describe("CreatePostSchema", () => {
       meta_title: "SEO Title",
       meta_description: "Description here",
       image: "https://example.com/img.png",
+      head_start_script: "<link rel='alternate' hreflang='en' href='...' />",
+      json_ld_script: '{"@context":"https://schema.org","@type":"BlogPosting"}',
+      faq_json_ld_script: '{"@context":"https://schema.org","@type":"FAQPage"}',
     };
     expect(CreatePostSchema.parse(input)).toEqual(input);
   });
@@ -139,6 +142,43 @@ describe("CreatePostSchema", () => {
     ).toThrow();
   });
 
+  it("head_start_script 단독 유효 (optional)", () => {
+    const result = CreatePostSchema.parse({
+      title: "T",
+      slug: "s",
+      head_start_script: "<script>console.log('hreflang')</script>",
+    });
+    expect(result.head_start_script).toBe("<script>console.log('hreflang')</script>");
+  });
+
+  it("json_ld_script 단독 유효 (optional)", () => {
+    const raw = '{"@context":"https://schema.org","@type":"BlogPosting","headline":"Test"}';
+    const result = CreatePostSchema.parse({ title: "T", slug: "s", json_ld_script: raw });
+    expect(result.json_ld_script).toBe(raw);
+  });
+
+  it("faq_json_ld_script 단독 유효 (optional)", () => {
+    const raw = '{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[]}';
+    const result = CreatePostSchema.parse({ title: "T", slug: "s", faq_json_ld_script: raw });
+    expect(result.faq_json_ld_script).toBe(raw);
+  });
+
+  it("스크립트 필드에 non-string (number) 거부", () => {
+    expect(() =>
+      CreatePostSchema.parse({ title: "T", slug: "s", head_start_script: 123 })
+    ).toThrow();
+  });
+
+  it("스크립트 필드에 non-string (object) 거부", () => {
+    expect(() =>
+      CreatePostSchema.parse({
+        title: "T",
+        slug: "s",
+        json_ld_script: { "@type": "BlogPosting" },
+      })
+    ).toThrow();
+  });
+
   it("미정의 필드 거부 (strict)", () => {
     expect(() =>
       CreatePostSchema.parse({ title: "T", slug: "s", unknown: true })
@@ -154,7 +194,7 @@ describe("UpdatePostSchema", () => {
     expect(result.post_id).toBe("abc123");
   });
 
-  it("전체 필드 유효", () => {
+  it("전체 필드 유효 (스크립트 필드 포함)", () => {
     const input = {
       post_id: "abc123",
       title: "New Title",
@@ -163,6 +203,9 @@ describe("UpdatePostSchema", () => {
       meta_title: "New Meta",
       meta_description: "New desc",
       image: "https://example.com/new.png",
+      head_start_script: "<link rel='alternate' />",
+      json_ld_script: '{"@type":"BlogPosting"}',
+      faq_json_ld_script: '{"@type":"FAQPage"}',
       published: true,
     };
     expect(UpdatePostSchema.parse(input)).toEqual(input);
@@ -179,6 +222,36 @@ describe("UpdatePostSchema", () => {
   it("image에 잘못된 URL 거부", () => {
     expect(() =>
       UpdatePostSchema.parse({ post_id: "abc", image: "not-url" })
+    ).toThrow();
+  });
+
+  it("head_start_script만으로 업데이트 가능 (나머지 필드 없이)", () => {
+    const result = UpdatePostSchema.parse({
+      post_id: "abc",
+      head_start_script: "<script>x</script>",
+    });
+    expect(result.head_start_script).toBe("<script>x</script>");
+  });
+
+  it("json_ld_script만으로 업데이트 가능", () => {
+    const result = UpdatePostSchema.parse({
+      post_id: "abc",
+      json_ld_script: '{"@type":"BlogPosting"}',
+    });
+    expect(result.json_ld_script).toBe('{"@type":"BlogPosting"}');
+  });
+
+  it("faq_json_ld_script만으로 업데이트 가능", () => {
+    const result = UpdatePostSchema.parse({
+      post_id: "abc",
+      faq_json_ld_script: '{"@type":"FAQPage"}',
+    });
+    expect(result.faq_json_ld_script).toBe('{"@type":"FAQPage"}');
+  });
+
+  it("스크립트 필드에 non-string 거부", () => {
+    expect(() =>
+      UpdatePostSchema.parse({ post_id: "abc", head_start_script: 42 })
     ).toThrow();
   });
 
