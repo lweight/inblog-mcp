@@ -6,7 +6,7 @@
   "author": "Lightweight Inc. <dev@lightweight.kr>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lweight/inblog-mcp.git"
+    "url": "git+https://github.com/lweight/inblog-mcp.git"
   },
   "homepage": "https://github.com/lweight/inblog-mcp#readme",
   "bugs": {
